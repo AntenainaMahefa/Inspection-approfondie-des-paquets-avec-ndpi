@@ -1,0 +1,4 @@
+tcp:9090@AppInterneL2RSI
+host:"groupe.rsi"@InterneL2RSI
+host:"example.com"@SiteTestL2RSI
+ip:192.168.203.10@server_pcdemah
