@@ -73,25 +73,69 @@ sudo suricata -T -c /etc/suricata/suricata.yaml
 
 ---
 
+
 ## 3. Tests de Validation et Démonstration Fonctionnelle
 
-1. **Analyse de capture `.pcap` et trafic chiffré (ETA / JA4) :**
+### 3.1 Capture réseau (Wireshark) et analyse hors ligne (`.pcap`)
+1. **Sur VM2 (`cliente`) — Capturer et transférer le trafic :**
    ```bash
-   ndpiReader -i capture_test.pcap -v 2
+   wireshark &
+   # Sélectionner ens33, générer du trafic (YouTube, Wikipedia), arrêter et enregistrer sous /home/cliente/capture_test.pcap
+   scp /home/cliente/capture_test.pcap ndpi@192.168.203.10:~/
    ```
-2. **Détection de protocole interne personnalisé (`protos.txt`) :**
+2. **Sur VM1 (`pcdemah`) — Analyser la capture avec `ndpiReader` :**
    ```bash
-   ndpiReader -i ens38 -p configs/ndpi/protos.txt -s 15
+   ndpiReader -i /home/ndpi/capture_test.pcap -v 2 > /home/ndpi/bilan_capture.txt
+   cat /home/ndpi/bilan_capture.txt
    ```
-3. **Activation du blocage applicatif IPS (Blocage YouTube) :**
+
+### 3.2 Analyse du trafic en temps réel et trafic chiffré (ETA / JA4)
+1. **Sur VM1 (`pcdemah`) — Écouter en direct l'interface interne `ens38` pendant 30 secondes :**
+   ```bash
+   ndpiReader -i ens38 -s 30 -v 2
+   ```
+2. **Sur VM2 (`cliente`) — Générer du trafic applicatif chiffré :**
+   ```bash
+   curl -I https://www.youtube.com
+   curl -I https://www.facebook.com
+   curl -I https://www.whatsapp.com
+   curl -I https://netflix.com
+   ```
+
+### 3.3 Détection de protocoles personnalisés (`protos.txt`)
+1. **Sur VM1 (`pcdemah`) — Simuler une application interne sur le port `9090` et lancer la détection :**
+   ```bash
+   python3 -m http.server 9090 &
+   ndpiReader -i ens38 -p configs/ndpi/protos.txt -s 30 -v 1
+   ```
+2. **Sur VM2 (`cliente`) — Interroger l'application interne et le domaine de test :**
+   ```bash
+   curl -I http://192.168.203.10:9090
+   curl -I http://example.com
+   ```
+   *(Nettoyage sur VM1 après le test : `pkill -f "http.server"`)*
+
+### 3.4 Supervision graphique avec `ntopng`
+1. **Sur VM1 (`pcdemah`) — Vérifier l'écoute sur le port TCP `3000` :**
+   ```bash
+   ss -tulnp | grep 3000
+   ```
+2. **Sur VM2 (`cliente`) — Accéder au tableau de bord web :**
+   * Ouvrir Firefox sur **`http://192.168.203.10:3000`** et consulter les vues *Active Flows* (`SSL.YouTube`, `SSL.Wikipedia`) et *Hosts*.
+
+### 3.5 Blocage applicatif en mode IPS (Suricata + nDPI)
+1. **Sur VM1 (`pcdemah`) — Activer le filtrage `NFQUEUE` et observer les logs en direct :**
    ```bash
    sudo bash scripts/03_demo_ips_block.sh
    tail -f /var/log/suricata/fast.log
    ```
-4. **Restauration du réseau :**
+2. **Sur VM2 (`cliente`) — Vérifier le filtrage sélectif :**
+   * `https://www.youtube.com` → **Bloqué (`[Drop]`)**
+   * `https://wikipedia.org` → **Autorisé**
+3. **Sur VM1 (`pcdemah`) — Restaurer le réseau :**
    ```bash
    sudo bash scripts/04_stop_ips_restore.sh
    ```
 
----
+
 
